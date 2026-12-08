@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pharmacy Labels – X420B</title>
+<style>
+  :root { --w: 40mm; --h: 20mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Sarabun", "Noto Sans Thai", Arial, sans-serif; background: #f2f2f2; color: #222; }
+
+  .panel { padding: 16px; max-width: 980px; margin: 0 auto; }
+  .panel h1 { font-size: 18px; margin: 0 0 4px; }
+  .panel p { margin: 0 0 12px; font-size: 13px; color: #555; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; margin-bottom: 12px; font-size: 14px; }
+  .row label { display: inline-flex; gap: 6px; align-items: center; }
+  input[type=number] { width: 70px; padding: 4px 6px; }
+  textarea { width: 100%; height: 170px; font: 14px/1.4 monospace; padding: 8px; }
+  button { padding: 8px 14px; font-size: 14px; cursor: pointer; border: 1px solid #888; background: #fff; border-radius: 6px; }
+  button.primary { background: #1a73e8; color: #fff; border-color: #1a73e8; font-weight: 600; }
+  .hint { font-size: 12px; color: #777; }
+  details { margin-bottom: 12px; font-size: 14px; }
+  summary { cursor: pointer; margin-bottom: 6px; }
+
+  table { border-collapse: collapse; width: 100%; background: #fff; font-size: 14px; margin-bottom: 12px; }
+  th, td { border: 1px solid #ddd; padding: 4px 8px; text-align: left; }
+  th { background: #fafafa; }
+  td.q { width: 90px; }
+  tr.off td { color: #aaa; }
+  tr.off input[type=number] { opacity: .5; }
+
+  #sheet { display: flex; flex-wrap: wrap; gap: 14px 10px; padding: 0 16px 24px; max-width: 980px; margin: 0 auto; }
+  .cell { text-align: center; font-size: 12px; font-weight: 700; color: #1a73e8; }
+  .label {
+    width: var(--w); height: var(--h);
+    background: #fff; border: 1px dashed #aaa;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; overflow: hidden; padding: 1mm;
+    color: #000; line-height: 1.1; word-break: break-word;
+  }
+  .label .main { font-weight: 800; }
+  .label .sub  { font-weight: 600; margin-top: .6mm; }
+  .label.bold .sub { font-weight: 800; }
+
+  @media print {
+    @page { size: var(--w) var(--h); margin: 0; }
+    html, body { background: #fff; margin: 0; padding: 0; }
+    .panel { display: none; }
+    #sheet { display: block; padding: 0; margin: 0; max-width: none; }
+    .label { border: none; page-break-after: always; break-after: page; margin: 0; }
+    .label:last-child { page-break-after: auto; break-after: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <h1>พิมพ์ป้ายชื่อร้าน – Xprinter X420B</h1>
+  <p>ติ๊กเลือกร้านและใส่จำนวนป้ายต่อร้านได้ • ป้ายของร้านเดียวกันจะพิมพ์ต่อเนื่องกัน (ร้าน A ครบทุกใบ แล้วค่อยร้าน B)</p>
+
+  <div class="row">
+    <label>กว้าง <input type="number" id="w" value="40" min="10" max="108" step="1"> มม.</label>
+    <label>สูง <input type="number" id="h" value="20" min="10" max="200" step="1"> มม.</label>
+    <button id="swap" type="button">สลับกว้าง/สูง (20×40)</button>
+    <label><input type="checkbox" id="split" checked> แยกชื่อสาขาเป็นบรรทัดที่ 2</label>
+    <label><input type="checkbox" id="bold" checked> ตัวหนา</label>
+    <label>ขนาดสูงสุด <input type="number" id="maxfs" value="16" min="6" max="40"> pt</label>
+  </div>
+
+  <div class="row">
+    <label>จำนวนต่อร้าน <input type="number" id="defq" value="50" min="1" max="9999"></label>
+    <button id="applyq" type="button">ใส่ให้ทุกร้านที่เลือก</button>
+    <button id="selall" type="button">เลือกทั้งหมด</button>
+    <button id="selnone" type="button">ไม่เลือกเลย</button>
+  </div>
+
+  <table>
+    <thead><tr><th style="width:36px"><input type="checkbox" id="all" checked></th><th>ร้าน</th><th>จำนวนป้าย</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+  <details>
+    <summary>แก้ไขรายชื่อร้าน (บรรทัดละ 1 ร้าน)</summary>
+    <textarea id="list" spellcheck="false"></textarea>
+  </details>
+
+  <div class="row">
+    <button class="primary" id="print" type="button">🖨️ พิมพ์ <span id="stores">0</span> ร้าน / <span id="count">0</span> ป้าย</button>
+    <span class="hint">ในหน้าต่างพิมพ์: เลือกเครื่อง X420B → Margins = None → Scale = 100% → ปิด Headers and footers</span>
+  </div>
+</div>
+
+<div id="sheet"></div>
+
+<script>
+const DEFAULT_LIST = `3Pharmacy (One Nimman -2F)
+3Pharmacy (Chang Klan)
+3Pharmacy (Plat -6F)
+3Pharmacy (Plat3 -3F)
+One Dee's Pharmacy (Plat3 -2F)
+3Pharmacy (Pratunam)
+3Pharmacy (SQ1 -1F)
+3Pharmacy (CTP -3F)
+Kasetra Pharmacy (Richmond -1F)
+3Pharmacy (ASQ W.9)
+3Pharmacy (JR R1-9)
+3Pharmacy (MRT TCC)
+Kaset Pharmacy
+3Pharmacy (PFM)
+3Pharmacy (MBK -5F)
+3Pharmacy (BTT)
+3Pharmacy (Le Bali)
+3Pharmacy (SOHO -HQ2)
+3Pharmacy (CPN Marina -1F)
+3Pharmacy (Around)
+3Brothers Pharmacy (BTT)
+3Pharmacy (The Market -MF)
+3Pharmacy (RDR -3F)`;
+
+const $ = id => document.getElementById(id);
+const sheet = $('sheet');
+let items = [];          // [{name, sel, qty, tr}]
+const memo = {};         // name -> {sel, qty}
+let expanded = false;    // true while the sheet holds the full print run
+
+/* ---------- storage (may be unavailable) ---------- */
+function save() {
+  try { localStorage.setItem('pharm_v1qty', JSON.stringify({ list: $('list').value, memo, defq: $('defq').value })); } catch (e) {}
+}
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem('pharm_v1qty') || 'null');
+    if (d) { $('list').value = d.list || DEFAULT_LIST; Object.assign(memo, d.memo || {}); if (d.defq) $('defq').value = d.defq; return; }
+  } catch (e) {}
+  $('list').value = DEFAULT_LIST;
+}
+
+/* ---------- label building (same as v1) ---------- */
+function parse(line) {
+  const m = line.match(/^(.*?)\s*\((.*)\)\s*$/);
+  return m ? { main: m[1].trim(), sub: m[2].trim() } : { main: line.trim(), sub: '' };
+}
+function fit(el, maxPt) {
+  const main = el.querySelector('.main');
+  const sub = el.querySelector('.sub');
+  const availW = el.clientWidth;
+  const availH = el.clientHeight;
+  let pt = maxPt;
+  const apply = p => { main.style.fontSize = p + 'pt'; if (sub) sub.style.fontSize = (p * 0.8) + 'pt'; };
+  apply(pt);
+  while (pt > 5 && (el.scrollHeight > availH + 0.5 || el.scrollWidth > availW + 0.5 ||
+         main.scrollWidth > availW || (sub && sub.scrollWidth > availW))) { pt -= 0.5; apply(pt); }
+}
+function makeLabel(line) {
+  const div = document.createElement('div');
+  div.className = 'label' + ($('bold').checked ? ' bold' : '');
+  const add = (cls, t) => { const d = document.createElement('div'); d.className = cls; d.textContent = t; div.appendChild(d); };
+  if ($('split').checked) { const p = parse(line); add('main', p.main); if (p.sub) add('sub', p.sub); }
+  else add('main', line);
+  return div;
+}
+
+/* ---------- page size ---------- */
+function applySize() {
+  const w = Math.max(10, +$('w').value || 40);
+  const h = Math.max(10, +$('h').value || 20);
+  document.documentElement.style.setProperty('--w', w + 'mm');
+  document.documentElement.style.setProperty('--h', h + 'mm');
+}
+
+/* ---------- list / rows ---------- */
+function rebuildItems() {
+  const names = $('list').value.split('\n').map(s => s.trim()).filter(Boolean);
+  items = names.map(n => ({ name: n, sel: memo[n] ? memo[n].sel : true, qty: memo[n] ? memo[n].qty : (+$('defq').value || 1) }));
+  const tb = $('rows'); tb.innerHTML = '';
+  items.forEach(it => {
+    const tr = document.createElement('tr');
+    const c1 = document.createElement('td'), c2 = document.createElement('td'), c3 = document.createElement('td');
+    c3.className = 'q';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = it.sel;
+    const q = document.createElement('input'); q.type = 'number'; q.min = 1; q.max = 9999; q.value = it.qty;
+    cb.onchange = () => { it.sel = cb.checked; tr.classList.toggle('off', !it.sel); commit(); };
+    q.oninput = () => { it.qty = Math.max(1, parseInt(q.value) || 1); commit(); };
+    c1.appendChild(cb); c2.textContent = it.name; c3.appendChild(q);
+    tr.append(c1, c2, c3); tr.classList.toggle('off', !it.sel);
+    tr._cb = cb; tr._q = q; it.tr = tr;
+    tb.appendChild(tr);
+  });
+  commit();
+}
+function commit() {
+  items.forEach(it => { memo[it.name] = { sel: it.sel, qty: it.qty }; });
+  const chosen = items.filter(i => i.sel);
+  $('stores').textContent = chosen.length;
+  $('count').textContent = chosen.reduce((a, i) => a + i.qty, 0);
+  $('all').checked = items.length > 0 && chosen.length === items.length;
+  renderPreview();
+  save();
+}
+
+/* ---------- preview: one label per store, with ×N ---------- */
+function renderPreview() {
+  expanded = false;
+  applySize();
+  sheet.innerHTML = '';
+  items.filter(i => i.sel).forEach(it => {
+    const cell = document.createElement('div'); cell.className = 'cell';
+    const lbl = makeLabel(it.name); lbl.dataset.qty = it.qty;
+    cell.appendChild(lbl);
+    const n = document.createElement('div'); n.textContent = '× ' + it.qty;
+    cell.appendChild(n);
+    sheet.appendChild(cell);
+  });
+  const maxPt = +$('maxfs').value || 16;
+  sheet.querySelectorAll('.label').forEach(el => fit(el, maxPt));
+}
+
+/* ---------- print: expand to full run, store by store ---------- */
+function expandForPrint() {
+  if (expanded) return;
+  const fitted = [...sheet.querySelectorAll('.label')];     // already fitted in preview
+  const frag = document.createDocumentFragment();
+  fitted.forEach(lbl => {
+    const qty = +lbl.dataset.qty || 1;
+    for (let i = 0; i < qty; i++) frag.appendChild(lbl.cloneNode(true));   // all copies of this store together
+  });
+  sheet.innerHTML = '';
+  sheet.appendChild(frag);
+  expanded = true;
+}
+
+/* ---------- events ---------- */
+$('list').addEventListener('input', rebuildItems);
+['w','h','split','bold','maxfs'].forEach(id => $(id).addEventListener('input', renderPreview));
+$('swap').addEventListener('click', () => { const t = $('w').value; $('w').value = $('h').value; $('h').value = t; renderPreview(); });
+$('all').onchange = e => setAll(e.target.checked);
+$('selall').onclick = () => setAll(true);
+$('selnone').onclick = () => setAll(false);
+function setAll(v) { items.forEach(i => { i.sel = v; i.tr._cb.checked = v; i.tr.classList.toggle('off', !v); }); commit(); }
+$('defq').addEventListener('input', save);
+$('applyq').onclick = () => {
+  const n = Math.max(1, parseInt($('defq').value) || 1);
+  items.forEach(i => { if (i.sel) { i.qty = n; i.tr._q.value = n; } });
+  commit();
+};
+$('print').addEventListener('click', () => {
+  if (!items.some(i => i.sel)) { alert('ยังไม่ได้เลือกร้าน'); return; }
+  window.print();
+});
+window.addEventListener('beforeprint', expandForPrint);
+window.addEventListener('afterprint', renderPreview);
+
+load();
+rebuildItems();
+document.fonts && document.fonts.ready.then(renderPreview);
+</script>
+</body>
+</html>
